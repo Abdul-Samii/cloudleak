@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "mode": "demo",
+  "currency": "USD",
+  "as_of": "2026-12-01",
+  "source": "https://example.invalid/synthetic-rates",
+  "regions": {
+    "eu-west-3": {
+      "gp3_gib_month": "0.080000",
+      "gp3_iops_month": "0.005000",
+      "gp3_mib_s_month": "0.040000",
+      "eip_hour": "0.005000"
+    }
+  }
+}

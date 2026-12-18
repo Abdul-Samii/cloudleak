@@ -1,0 +1,142 @@
+{
+  "source": "synthetic",
+  "regions": [
+    {
+      "region": "eu-west-3",
+      "volumes": [
+        {
+          "id": "vol-00000001",
+          "state": "available",
+          "attachments": [],
+          "volume_type": "gp3",
+          "location": "regional",
+          "size_gib": 10,
+          "iops": 3000,
+          "throughput_mib_s": 125
+        },
+        {
+          "id": "vol-00000002",
+          "state": "available",
+          "attachments": [],
+          "volume_type": "gp3",
+          "location": "regional",
+          "size_gib": 50,
+          "iops": 3000,
+          "throughput_mib_s": 125
+        },
+        {
+          "id": "vol-00000003",
+          "state": "available",
+          "attachments": [],
+          "volume_type": "gp3",
+          "location": "regional",
+          "size_gib": 20,
+          "iops": 3000,
+          "throughput_mib_s": 125,
+          "tags": {
+            "cloudleak:keep": "true"
+          }
+        },
+        {
+          "id": "vol-00000004",
+          "state": "in-use",
+          "attachments": [
+            "instance"
+          ],
+          "volume_type": "gp3",
+          "location": "regional",
+          "size_gib": 10,
+          "iops": 3000,
+          "throughput_mib_s": 125
+        },
+        {
+          "id": "vol-00000005",
+          "state": "available",
+          "attachments": [],
+          "volume_type": "gp2",
+          "location": "regional",
+          "size_gib": 10
+        },
+        {
+          "id": "vol-00000006",
+          "state": "available",
+          "attachments": [
+            "instance"
+          ],
+          "volume_type": "gp3",
+          "location": "regional",
+          "size_gib": 10,
+          "iops": 3000,
+          "throughput_mib_s": 125
+        },
+        {
+          "id": "vol-00000007",
+          "state": "creating",
+          "attachments": [],
+          "volume_type": "gp3",
+          "location": "regional",
+          "size_gib": 10,
+          "iops": 3000,
+          "throughput_mib_s": 125
+        },
+        {
+          "id": "vol-00000008",
+          "state": "available",
+          "attachments": [],
+          "volume_type": "gp3",
+          "location": "regional",
+          "iops": 3000,
+          "throughput_mib_s": 125
+        }
+      ],
+      "addresses": [
+        {
+          "allocation_id": "eipalloc-00000001",
+          "domain": "vpc",
+          "location": "regional",
+          "associations": [],
+          "public_ipv4_pool": "amazon"
+        },
+        {
+          "allocation_id": "eipalloc-00000002",
+          "domain": "vpc",
+          "location": "regional",
+          "associations": [
+            "network_interface"
+          ],
+          "public_ipv4_pool": "amazon"
+        },
+        {
+          "allocation_id": "eipalloc-00000003",
+          "domain": "vpc",
+          "location": "regional",
+          "associations": [
+            "association"
+          ],
+          "public_ipv4_pool": "amazon"
+        },
+        {
+          "allocation_id": "eipalloc-00000004",
+          "domain": "vpc",
+          "location": "regional",
+          "associations": [],
+          "public_ipv4_pool": "ipv4pool-ec2-00000001"
+        },
+        {
+          "allocation_id": "eipalloc-00000005",
+          "domain": "vpc",
+          "location": "regional",
+          "associations": []
+        },
+        {
+          "allocation_id": "eipalloc-00000006",
+          "domain": "vpc",
+          "location": "regional",
+          "associations": [],
+          "public_ipv4_pool": "amazon",
+          "service_managed": "nlb"
+        }
+      ]
+    }
+  ]
+}

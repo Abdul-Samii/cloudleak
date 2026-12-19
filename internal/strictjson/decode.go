@@ -42,7 +42,7 @@ func valid(d *json.Decoder, t reflect.Type) bool {
 				field = t.Elem()
 			} else {
 				for f := range t.Fields() {
-					if strings.Split(f.Tag.Get("json"), ",")[0] == key {
+					if key != "-" && strings.Split(f.Tag.Get("json"), ",")[0] == key {
 						field = f.Type
 						break
 					}

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"time"
 
 	"github.com/Abdul-Samii/cloudleak/internal/inventory"
@@ -13,18 +15,29 @@ import (
 	"github.com/Abdul-Samii/cloudleak/internal/scan"
 )
 
-const help = `CloudLeak — read-only resource review using synthetic fixtures
+const help = `CloudLeak — read-only AWS resource review
 
 Usage: cloudleak scan --fixture FILE [--rates FILE] [--format table|json]
                       [--timeout 30s] [--fail-on-candidate]
+       cloudleak scan --aws --profile NAME --region REGION --expect-account ID
+                      [--region REGION ...] [--rates FILE] [--format table|json]
+                      [--timeout 30s] [--fail-on-candidate]
        cloudleak --help | --version
 
-Omit rates for unknown estimates. Live AWS scans are unavailable.
+Omit rates for unknown estimates. AWS mode requires an authorized shared profile with resolved credentials.
+Only verified-list-price rates are accepted in AWS mode.
 Exit codes: 0 success, 1 invalid input, 2 incomplete scan, 3 candidate gate.`
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, time.Now)) }
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := execute(ctx, os.Args[1:], os.Stdout, os.Stderr, time.Now, inventory.Live)
+	stop()
+	os.Exit(code)
+}
 
-func run(args []string, out, stderr io.Writer, now func() time.Time) int {
+type liveSource func(context.Context, inventory.AWSOptions) (inventory.Snapshot, error)
+
+func execute(parent context.Context, args []string, out, stderr io.Writer, now func() time.Time, live liveSource) int {
 	fail := func(code int, msg string) int { fmt.Fprintln(stderr, "cloudleak:", msg); return code }
 	if len(args) == 0 || len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(out, help)
@@ -39,68 +52,122 @@ func run(args []string, out, stderr io.Writer, now func() time.Time) int {
 	}
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	var opts inventory.AWSOptions
+	awsMode := fs.Bool("aws", false, "")
+	fs.StringVar(&opts.Profile, "profile", "", "")
+	fs.StringVar(&opts.Account, "expect-account", "", "")
+	fs.Func("region", "", func(s string) error {
+		if !inventory.RegionName.MatchString(s) {
+			return errors.New("invalid region")
+		}
+		opts.Regions = append(opts.Regions, s)
+		return nil
+	})
 	path := fs.String("fixture", "", "")
 	rates := fs.String("rates", "", "")
 	format := fs.String("format", "table", "")
 	gate := fs.Bool("fail-on-candidate", false, "")
 	timeout := fs.Duration("timeout", 30*time.Second, "")
 	// Reject repeated options instead of silently using the final value.
-	fs.VisitAll(func(f *flag.Flag) { f.Value = &singleOption{Value: f.Value} })
+	fs.VisitAll(func(f *flag.Flag) {
+		if f.Name != "region" {
+			f.Value = &singleOption{Value: f.Value}
+		}
+	})
 	if err := fs.Parse(args[1:]); err == flag.ErrHelp {
 		fmt.Fprintln(out, help)
 		return 0
-	} else if err != nil || fs.NArg() != 0 || *path == "" || *timeout <= 0 || (*format != "table" && *format != "json") {
+	} else if err != nil || fs.NArg() != 0 || *awsMode == (*path != "") || *timeout <= 0 || (*format != "table" && *format != "json") {
 		return fail(1, "invalid scan arguments; use --help")
 	}
-	type result struct {
-		r   scan.Report
-		err error
+	awsFlag := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "aws" {
+			awsFlag = true
+		}
+	})
+	if *awsMode {
+		if opts.Profile == "" || opts.Account == "" || len(opts.Regions) == 0 {
+			return fail(1, "AWS mode requires --profile, --region and --expect-account")
+		}
+	} else if opts.Profile != "" || opts.Account != "" || len(opts.Regions) > 0 || awsFlag {
+		return fail(1, "AWS options cannot be used with a fixture")
 	}
-	done := make(chan result, 1)
-	timer := time.NewTimer(*timeout)
-	defer timer.Stop()
-	go func() { r, err := load(*path, *rates, now()); done <- result{r, err} }()
-	select {
-	case <-timer.C:
-		return fail(2, "fixture scan timed out")
-	case res := <-done:
-		if res.err != nil {
-			return fail(1, res.err.Error())
+	ctx, cancel := context.WithTimeout(parent, *timeout)
+	defer cancel()
+	var prices scan.Prices
+	if *rates != "" {
+		data, err := readFile(ctx, *rates)
+		if err != nil {
+			if ctx.Err() != nil {
+				return fail(2, "scan cancelled or timed out")
+			}
+			return fail(1, "cannot read rates")
 		}
-		if err := report.Write(out, res.r, *format); err != nil {
-			return fail(2, "report write failed")
+		prices, err = scan.DecodePrices(data, now())
+		if err != nil {
+			return fail(1, "invalid rates")
 		}
-		if !res.r.Complete {
-			return fail(2, "incomplete inventory")
+		if *awsMode && prices.Mode != "verified-list-price" {
+			return fail(1, "AWS mode requires verified list prices or no rate file")
 		}
-		if *gate && res.r.Summary.Candidates > 0 {
-			return 3
-		}
-		return 0
 	}
+	var input inventory.Snapshot
+	var err error
+	if *awsMode {
+		input, err = live(ctx, opts)
+	} else {
+		input, err = fixture(ctx, *path)
+	}
+	if err != nil {
+		if errors.Is(err, inventory.ErrIdentity) || ctx.Err() != nil {
+			return fail(2, "scan interrupted or identity verification failed")
+		}
+		return fail(1, err.Error())
+	}
+	r, err := scan.Run(input, prices, now())
+	if err != nil {
+		return fail(1, err.Error())
+	}
+	if ctx.Err() != nil && r.Complete {
+		return fail(2, "scan cancelled or timed out")
+	}
+	if err := report.Write(out, r, *format); err != nil {
+		return fail(2, "report write failed")
+	}
+	if !r.Complete {
+		return fail(2, "incomplete inventory")
+	}
+	if *gate && r.Summary.Candidates > 0 {
+		return 3
+	}
+	return 0
 }
 
-func load(path, rates string, now time.Time) (scan.Report, error) {
-	data, err := os.ReadFile(path)
+func fixture(ctx context.Context, path string) (inventory.Snapshot, error) {
+	data, err := readFile(ctx, path)
 	if err != nil {
-		return scan.Report{}, errors.New("cannot read fixture")
+		return inventory.Snapshot{}, errors.New("cannot read fixture")
 	}
-	input, err := inventory.Decode(data)
-	if err != nil {
-		return scan.Report{}, fmt.Errorf("fixture: %w", err)
+	return inventory.Decode(data)
+}
+
+func readFile(ctx context.Context, path string) ([]byte, error) {
+	type result struct {
+		data []byte
+		err  error
 	}
-	var p scan.Prices
-	if rates != "" {
-		data, err = os.ReadFile(rates)
-		if err != nil {
-			return scan.Report{}, errors.New("cannot read rates")
-		}
-		p, err = scan.DecodePrices(data, now)
-		if err != nil {
-			return scan.Report{}, fmt.Errorf("rates: %w", err)
-		}
+	done := make(chan result, 1)
+	go func() {
+		data, err := os.ReadFile(path)
+		done <- result{data, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case res := <-done:
+		return res.data, res.err
 	}
-	return scan.Run(input, p, now)
 }
 
 type singleOption struct {

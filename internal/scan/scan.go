@@ -54,10 +54,13 @@ type Report struct {
 	Caveats   string     `json:"caveats"`
 }
 
-func (r *Report) cover(region, rule string, count int, failed bool) {
+func (r *Report) cover(region, rule string, count int, failed bool, code string) {
 	c := Coverage{Region: region, Rule: rule, Scanned: count, Complete: !failed}
 	if failed {
-		c.Error = "fixture_partial"
+		c.Error = code
+		if code == "" {
+			c.Error = "fixture_partial"
+		}
 		r.Complete = false
 	}
 	r.Summary.Scanned += count
@@ -98,9 +101,13 @@ func (r *Report) record(f Finding, cost func() (*int64, string, error)) error {
 	return nil
 }
 
-func Run(input inventory.Fixture, p Prices, now time.Time) (Report, error) {
+func Run(input inventory.Snapshot, p Prices, now time.Time) (Report, error) {
 	out := Report{Version: 1, Generated: now.UTC(), Mode: "fixture", Complete: true, Findings: []Finding{}, Prices: p, Hours: MonthHours,
 		Caveats: "Synthetic snapshot. Continuous allocation for 730 hours. Excludes taxes, discounts and credits. No measured bills, savings or idle duration."}
+	if input.Source == "live" {
+		out.Mode = "live"
+		out.Caveats = "Point-in-time inventory. Estimates assume continuous allocation for 730 hours and exclude taxes, credits and discounts. No measured bills, savings or idle duration."
+	}
 	if p.Mode == "" {
 		out.Warning = "No rates supplied"
 	} else if date, _ := time.Parse(time.DateOnly, p.AsOf); now.After(date.AddDate(0, 0, 90)) {
@@ -110,8 +117,8 @@ func Run(input inventory.Fixture, p Prices, now time.Time) (Report, error) {
 	slices.SortFunc(regions, func(a, b inventory.Region) int { return cmp.Compare(a.Name, b.Name) })
 	for _, r := range regions {
 		out.Regions = append(out.Regions, r.Name)
-		out.cover(r.Name, EBS, len(r.Volumes), r.VolumesFailed)
-		out.cover(r.Name, EIP, len(r.Addresses), r.AddressesFailed)
+		out.cover(r.Name, EBS, len(r.Volumes), r.VolumesFailed, r.VolumeError)
+		out.cover(r.Name, EIP, len(r.Addresses), r.AddressesFailed, r.AddressError)
 		rates := p.Regions[r.Name]
 		for _, v := range r.Volumes {
 			f := Finding{Region: r.Name, Rule: EBS, ID: v.ID}

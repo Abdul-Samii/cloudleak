@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"github.com/Abdul-Samii/cloudleak/internal/inventory"
 	"github.com/Abdul-Samii/cloudleak/internal/scan"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,4 +91,8 @@ func TestCLI(t *testing.T) {
 	if !strings.Contains(raw, `"complete":false`) || !strings.Contains(raw, "fixture_partial") {
 		t.Fatal(raw)
 	}
+}
+
+func run(args []string, out, stderr io.Writer, now func() time.Time) int {
+	return execute(context.Background(), args, out, stderr, now, inventory.Live)
 }

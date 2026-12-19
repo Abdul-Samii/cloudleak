@@ -8,20 +8,22 @@ import (
 	"github.com/Abdul-Samii/cloudleak/internal/strictjson"
 )
 
-type Fixture struct {
+type Snapshot struct {
 	Source  string   `json:"source"`
 	Regions []Region `json:"regions"`
 }
 
 type Region struct {
-	Name            string    `json:"region"`
-	Volumes         []Volume  `json:"volumes"`
-	Addresses       []Address `json:"addresses"`
-	VolumesFailed   bool      `json:"volumes_failed"`
-	AddressesFailed bool      `json:"addresses_failed"`
+	VolumeError, AddressError string    `json:"-"`
+	Name                      string    `json:"region"`
+	Volumes                   []Volume  `json:"volumes"`
+	Addresses                 []Address `json:"addresses"`
+	VolumesFailed             bool      `json:"volumes_failed"`
+	AddressesFailed           bool      `json:"addresses_failed"`
 }
 
 type Volume struct {
+	Managed     bool              `json:"-"`
 	ID          string            `json:"id"`
 	State       string            `json:"state"`
 	Attachments []string          `json:"attachments"`
@@ -50,25 +52,25 @@ var RegionName = regexp.MustCompile("^[a-z]{2}(-[a-z]+)+-[1-9][0-9]?$")
 var volumeID = regexp.MustCompile("^vol-([a-f0-9]{8}|[a-f0-9]{17})$")
 var addressID = regexp.MustCompile("^eipalloc-([a-f0-9]{8}|[a-f0-9]{17})$")
 
-func Decode(data []byte) (Fixture, error) {
-	var f Fixture
+func Decode(data []byte) (Snapshot, error) {
+	var f Snapshot
 	if err := strictjson.Decode(data, &f); err != nil {
-		return Fixture{}, err
+		return Snapshot{}, err
 	}
 	bad := errors.New("invalid fixture: require synthetic source, unique regions, both inventories and unique valid IDs")
 	if f.Source != "synthetic" || len(f.Regions) == 0 {
-		return Fixture{}, bad
+		return Snapshot{}, bad
 	}
 	regions := map[string]bool{}
 	for _, r := range f.Regions {
 		if !RegionName.MatchString(r.Name) || regions[r.Name] || r.Volumes == nil || r.Addresses == nil {
-			return Fixture{}, bad
+			return Snapshot{}, bad
 		}
 		regions[r.Name] = true
 		seen := map[string]bool{}
 		for _, v := range r.Volumes {
 			if !volumeID.MatchString(v.ID) || seen[v.ID] || v.Size < 0 || v.IOPS < 0 || v.Throughput < 0 {
-				return Fixture{}, bad
+				return Snapshot{}, bad
 			}
 			seen[v.ID] = true
 		}
@@ -77,7 +79,7 @@ func Decode(data []byte) (Fixture, error) {
 				continue
 			} // Missing allocation identity is an unknown finding.
 			if !addressID.MatchString(a.ID) || seen[a.ID] {
-				return Fixture{}, bad
+				return Snapshot{}, bad
 			}
 			seen[a.ID] = true
 		}

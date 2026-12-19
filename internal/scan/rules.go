@@ -25,6 +25,9 @@ func matched(tags map[string]string, evidence string) (string, string) {
 }
 
 func volumeRule(v inventory.Volume) (string, string) {
+	if v.Managed {
+		return Skipped, "service-managed volume"
+	}
 	switch v.State {
 	case "creating", "deleting", "deleted", "error":
 		return Skipped, "non-available state"

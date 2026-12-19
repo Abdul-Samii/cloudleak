@@ -1,0 +1,129 @@
+{
+    "schema_version": 1,
+    "generated_at": "2026-12-19T15:24:00.606192Z",
+    "mode": "fixture",
+    "regions": [
+        "eu-west-3"
+    ],
+    "complete": true,
+    "coverage": [
+        {
+            "region": "eu-west-3",
+            "rule": "EBS_UNATTACHED",
+            "complete": true,
+            "scanned": 8
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EIP_UNASSOCIATED",
+            "complete": true,
+            "scanned": 6
+        }
+    ],
+    "summary": {
+        "scanned": 14,
+        "candidates": 4,
+        "protected": 1,
+        "unknown": 3,
+        "skipped": 6,
+        "priced": 3,
+        "unpriced": 1,
+        "known_actionable_micro_usd": 8450000,
+        "cost_complete": false
+    },
+    "findings": [
+        {
+            "region": "eu-west-3",
+            "rule": "EBS_UNATTACHED",
+            "id": "vol-00000001",
+            "status": "CANDIDATE",
+            "evidence": "available, no attachments, 10 GiB",
+            "monthly_micro_usd": 800000,
+            "pricing_detail": "10 GiB x 80000 micro-USD",
+            "recommendation": "Review with the owner and check IaC state and retention obligations."
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EBS_UNATTACHED",
+            "id": "vol-00000002",
+            "status": "CANDIDATE",
+            "evidence": "available, no attachments, 50 GiB",
+            "monthly_micro_usd": 4000000,
+            "pricing_detail": "50 GiB x 80000 micro-USD",
+            "recommendation": "Review with the owner and check IaC state and retention obligations."
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EBS_UNATTACHED",
+            "id": "vol-00000003",
+            "status": "PROTECTED",
+            "evidence": "available, no attachments, 20 GiB; cloudleak:keep=true",
+            "monthly_micro_usd": 1600000,
+            "pricing_detail": "20 GiB x 80000 micro-USD"
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EBS_UNATTACHED",
+            "id": "vol-00000005",
+            "status": "CANDIDATE",
+            "evidence": "available, no attachments, 10 GiB",
+            "monthly_micro_usd": null,
+            "pricing_detail": "unsupported type or location",
+            "recommendation": "Review with the owner and check IaC state and retention obligations."
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EBS_UNATTACHED",
+            "id": "vol-00000006",
+            "status": "UNKNOWN",
+            "evidence": "available with attachment",
+            "monthly_micro_usd": null,
+            "pricing_detail": "insufficient evidence"
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EBS_UNATTACHED",
+            "id": "vol-00000008",
+            "status": "UNKNOWN",
+            "evidence": "missing size or volume type",
+            "monthly_micro_usd": null,
+            "pricing_detail": "insufficient evidence"
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EIP_UNASSOCIATED",
+            "id": "eipalloc-00000001",
+            "status": "CANDIDATE",
+            "evidence": "VPC, Amazon pool, unmanaged, no association",
+            "monthly_micro_usd": 3650000,
+            "pricing_detail": "730 hours x 5000 micro-USD",
+            "recommendation": "Review with the owner and check IaC state and retention obligations."
+        },
+        {
+            "region": "eu-west-3",
+            "rule": "EIP_UNASSOCIATED",
+            "id": "eipalloc-00000005",
+            "status": "UNKNOWN",
+            "evidence": "missing public pool",
+            "monthly_micro_usd": null,
+            "pricing_detail": "insufficient evidence"
+        }
+    ],
+    "pricing": {
+        "schema_version": 1,
+        "mode": "demo",
+        "currency": "USD",
+        "as_of": "2026-12-01",
+        "source": "https://example.invalid/synthetic-rates",
+        "regions": {
+            "eu-west-3": {
+                "gp3_gib_month": "0.080000",
+                "gp3_iops_month": "0.005000",
+                "gp3_mib_s_month": "0.040000",
+                "eip_hour": "0.005000"
+            }
+        }
+    },
+    "month_hours": 730,
+    "caveats": "Synthetic snapshot. Continuous allocation for 730 hours. Excludes taxes, discounts and credits. No measured bills, savings or idle duration."
+}

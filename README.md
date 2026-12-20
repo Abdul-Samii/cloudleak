@@ -39,6 +39,14 @@ A scan describes one point in time. It cannot establish how long a resource has 
 
 ## Verification
 
-Run `make lint` and `make test`. Local tests cover detection, pricing, SDK requests and process exit codes. A live read-only scan and the AWS CLI both returned zero volumes and zero addresses in one sandbox region. Detection on populated inventories was tested with synthetic data.
+Run `make lint` and `make test`. Local tests cover detection, pricing, SDK requests and process exit codes. Detection on populated inventories was tested with synthetic data.
+
+### Live AWS sandbox scan
+
+CloudLeak and the AWS CLI both found zero EBS volumes and zero Elastic IPs in Paris (`eu-west-3`). Both inventory queries completed successfully.
+
+![Redacted CloudLeak terminal showing a complete live AWS scan with zero volumes and zero addresses](docs/images/aws-live-redacted.png)
+
+*The account ID, local username and hostname are redacted.*
 
 [Architecture](docs/architecture.md) · [Detection rules](docs/detection.md) · [Pricing](docs/pricing.md) · [Validation and exit codes](docs/validation.md)

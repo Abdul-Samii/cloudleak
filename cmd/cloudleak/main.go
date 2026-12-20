@@ -24,7 +24,8 @@ Usage: cloudleak scan --fixture FILE [--rates FILE] [--format table|json]
                       [--timeout 30s] [--fail-on-candidate]
        cloudleak --help | --version
 
-Omit rates for unknown estimates. AWS mode requires an authorized shared profile with resolved credentials.
+Omit rates for unknown estimates. AWS mode accepts resolved profile credentials or a named SSO session.
+For SSO, first run aws sso login --profile NAME.
 Only verified-list-price rates are accepted in AWS mode.
 Exit codes: 0 success, 1 invalid input, 2 incomplete scan, 3 candidate gate.`
 

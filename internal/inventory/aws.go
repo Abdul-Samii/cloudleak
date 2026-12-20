@@ -11,7 +11,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials/ssocreds"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/sso"
+	"github.com/aws/aws-sdk-go-v2/service/ssooidc"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/logging"
@@ -35,7 +38,7 @@ type ec2Client interface {
 	DescribeAddresses(context.Context, *ec2.DescribeAddressesInput, ...func(*ec2.Options)) (*ec2.DescribeAddressesOutput, error)
 }
 
-// Read only materialized profile credentials. No provider chain, external
+// Use only the selected profile or its named SSO session. No external
 // processes, metadata service, role assumption or configured endpoint URLs.
 func Live(ctx context.Context, o AWSOptions) (Snapshot, error) {
 	if strings.TrimSpace(o.Profile) == "" || !accountID.MatchString(o.Account) || len(o.Regions) == 0 {
@@ -52,26 +55,54 @@ func Live(ctx context.Context, o AWSOptions) (Snapshot, error) {
 		}
 	}
 	profile, err := config.LoadSharedConfigProfile(ctx, o.Profile)
-	if err != nil || !profile.Credentials.HasKeys() ||
-		profile.RoleARN != "" || profile.CredentialProcess != "" ||
-		profile.SSOStartURL != "" || profile.SSOSessionName != "" ||
-		profile.WebIdentityTokenFile != "" || profile.CredentialSource != "" {
-		return Snapshot{}, errors.New("require a shared profile with resolved credentials")
+	if err != nil {
+		return Snapshot{}, errors.New("cannot load shared AWS profile")
 	}
 	cfg := aws.Config{
-		Region: o.Regions[0],
-		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
-			return profile.Credentials, nil
-		}),
+		Region:     o.Regions[0],
 		Logger:     logging.Nop{},
 		HTTPClient: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Retryer:    standardRetry,
+	}
+	cfg.Credentials, err = profileProvider(profile, o.Account, cfg)
+	if err != nil {
+		return Snapshot{}, err
 	}
 	return collect(ctx, o, sts.NewFromConfig(cfg), func(region string) ec2Client {
 		regional := cfg
 		regional.Region = region
 		return ec2.NewFromConfig(regional)
 	})
+}
+
+// Keep the identity provider region independent of the EC2 scan regions.
+// Only the SDK's named session token cache is used for SSO refresh.
+func profileProvider(p config.SharedConfig, account string, cfg aws.Config) (aws.CredentialsProvider, error) {
+	invalid := errors.New("require resolved credentials or a named IAM Identity Center session")
+	if p.RoleARN != "" || p.CredentialProcess != "" || p.WebIdentityTokenFile != "" || p.CredentialSource != "" || p.SourceProfileName != "" {
+		return nil, invalid
+	}
+	if p.SSOSessionName == "" {
+		if !p.Credentials.HasKeys() || p.SSOStartURL != "" || p.SSOAccountID != "" || p.SSORoleName != "" {
+			return nil, invalid
+		}
+		return aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) { return p.Credentials, nil }), nil
+	}
+	session := p.SSOSession
+	if session == nil || session.SSOStartURL == "" || !RegionName.MatchString(session.SSORegion) || p.SSORoleName == "" || p.Credentials.HasKeys() {
+		return nil, invalid
+	}
+	if p.SSOAccountID != account {
+		return nil, errors.New("SSO profile account mismatch; scan cancelled")
+	}
+	path, err := ssocreds.StandardCachedTokenFilepath(p.SSOSessionName)
+	if err != nil {
+		return nil, errors.New("cannot locate SSO session cache")
+	}
+	cfg.Region = session.SSORegion
+	tokens := ssocreds.NewSSOTokenProvider(ssooidc.NewFromConfig(cfg), path)
+	provider := ssocreds.New(sso.NewFromConfig(cfg), account, p.SSORoleName, session.SSOStartURL, func(o *ssocreds.Options) { o.SSOTokenProvider = tokens })
+	return aws.NewCredentialsCache(provider), nil
 }
 
 func boundAttempts(s *retry.StandardOptions) { s.MaxAttempts = 3 }
